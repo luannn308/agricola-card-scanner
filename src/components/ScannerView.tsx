@@ -1,12 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Camera, FileText, HelpCircle, ImagePlus, Wheat, X, Zap, ZapOff } from 'lucide-react';
-import type { MatchedCardItem } from '../ocr/cardMatcher';
 import { OCR_MODEL_PRESETS, type OcrModelPresetId } from '../ocr/modelCache';
-import {
-  ocrClient,
-  prepareCanvasFromImageSource,
-  type OcrInitResult,
-} from '../ocr/ocrClient';
+import { ocrClient, prepareCanvasFromImageSource, type OcrInitResult } from '../ocr/ocrClient';
 import { ScannedTextModal, type ScanSnapshot } from './ScannedTextModal';
 
 export interface ScannerViewHandle {
@@ -21,8 +16,6 @@ interface ScannerViewProps {
   onScanComplete: (snapshot: ScanSnapshot) => void;
 }
 
-const INSTANT_OPEN_CARD_COUNT = 7;
-
 export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(function ScannerView(
   { presetId, isScanning, onChangePreset, onScanningChange, onScanComplete },
   ref,
@@ -30,13 +23,12 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const manualScanRef = useRef(false);
-  const completedRef = useRef(false);
 
   const [cameraState, setCameraState] = useState<'starting' | 'ready' | 'unavailable'>('starting');
   const [cameraError, setCameraError] = useState<string>('');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [shutterFlash, setShutterFlash] = useState(false);
 
   const [engineMeta, setEngineMeta] = useState<OcrInitResult | null>(null);
   const [loadProgress, setLoadProgress] = useState<{
@@ -49,7 +41,6 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     message: `Đang nạp ${OCR_MODEL_PRESETS[presetId].label}...`,
   });
   const [scanNotice, setScanNotice] = useState<string | null>(null);
-  const [lockingCodes, setLockingCodes] = useState<string[]>([]);
   const [lastSnapshot, setLastSnapshot] = useState<ScanSnapshot | null>(null);
   const [showRawTextModal, setShowRawTextModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -70,7 +61,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     }
   }, []);
 
-  // Khởi tạo / nạp model OCR offline ngay khi mở màn quét
+  // Khởi tạo / nạp model OCR offline sẵn trong nền để bấm chụp là xử lý ngay
   useEffect(() => {
     let cancelled = false;
 
@@ -108,7 +99,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     };
   }, [presetId]);
 
-  // Mở camera sau với độ phân giải cao (Full HD để đọc sắc nét mã A095)
+  // Mở camera sau độ phân giải cao (Full HD), không chạy OCR ngầm để máy mát và mượt 60fps
   useEffect(() => {
     let active = true;
 
@@ -116,7 +107,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setCameraState('unavailable');
         setCameraError(
-          'Trình duyệt cần HTTPS để bật camera trực tiếp. Bạn vẫn có thể chọn ảnh chụp lá bài để quét ngay.',
+          'Trình duyệt cần HTTPS để bật camera trực tiếp. Bạn vẫn có thể chọn ảnh chụp lá bài để tra ngay.',
         );
         return;
       }
@@ -155,7 +146,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         const reason =
           err instanceof Error && err.name === 'NotAllowedError'
             ? 'Bạn chưa cấp quyền Camera. Hãy cấp quyền hoặc chọn ảnh chụp bài bên dưới.'
-            : 'Không tìm thấy camera trên thiết bị này. Bạn có thể chọn ảnh chụp bài để quét ngay.';
+            : 'Không tìm thấy camera trên thiết bị này. Bạn có thể chọn ảnh chụp bài để tra ngay.';
         setCameraError(reason);
       }
     }
@@ -168,97 +159,6 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       streamRef.current = null;
     };
   }, []);
-
-  // Tự động quét liên tục ngay khi mở camera — không cần bấm nút chụp
-  useEffect(() => {
-    if (cameraState !== 'ready' || !engineReady || showHelpModal || showRawTextModal) return;
-
-    let cancelled = false;
-    completedRef.current = false;
-
-    const accumulated = new Map<string, MatchedCardItem>();
-    let lastValidSnapshot: ScanSnapshot | null = null;
-    let emptyStreak = 0;
-
-    const finishWithAccumulated = () => {
-      if (cancelled || completedRef.current || accumulated.size === 0 || !lastValidSnapshot) return;
-      completedRef.current = true;
-      vibrateLight(40);
-      const mergedCards = Array.from(accumulated.values());
-      onScanComplete({
-        canvas: lastValidSnapshot.canvas,
-        result: {
-          ...lastValidSnapshot.result,
-          matchedCards: mergedCards,
-        },
-      });
-    };
-
-    const runLoop = async () => {
-      // Đợi nhẹ 250ms để camera lấy nét khung đầu tiên
-      await new Promise((r) => window.setTimeout(r, 250));
-
-      while (!cancelled && !completedRef.current) {
-        const video = videoRef.current;
-        if (!video || video.videoWidth === 0 || manualScanRef.current) {
-          await new Promise((r) => window.setTimeout(r, 200));
-          continue;
-        }
-
-        try {
-          const canvas = prepareCanvasFromImageSource(video, 1280);
-          const result = await ocrClient.scanCanvas(canvas, presetId);
-
-          if (cancelled || completedRef.current || manualScanRef.current) break;
-
-          const currentSnapshot: ScanSnapshot = { result, canvas };
-          setLastSnapshot(currentSnapshot);
-
-          if (result.matchedCards.length > 0) {
-            emptyStreak = 0;
-            lastValidSnapshot = currentSnapshot;
-
-            let addedNew = false;
-            for (const card of result.matchedCards) {
-              if (!accumulated.has(card.code)) {
-                addedNew = true;
-              }
-              accumulated.set(card.code, card);
-            }
-
-            setLockingCodes(Array.from(accumulated.keys()));
-
-            // Đủ 7 lá trở lên -> mở kết quả ngay lập tức!
-            // Hoặc frame thứ 2 liên tiếp không xuất hiện thêm lá mới (đã khóa đủ số lá trong khung) -> mở ngay!
-            if (accumulated.size >= INSTANT_OPEN_CARD_COUNT || !addedNew) {
-              finishWithAccumulated();
-              break;
-            }
-
-            vibrateLight(18);
-          } else {
-            emptyStreak += 1;
-            if (emptyStreak >= 2 && accumulated.size > 0) {
-              accumulated.clear();
-              lastValidSnapshot = null;
-              setLockingCodes([]);
-            }
-          }
-        } catch {
-          // Bỏ qua lỗi frame đơn lẻ và tiếp tục quét tự động
-        }
-
-        await new Promise((r) => window.setTimeout(r, 150));
-      }
-    };
-
-    void runLoop();
-
-    return () => {
-      cancelled = true;
-      setLockingCodes([]);
-    };
-  }, [cameraState, engineReady, onScanComplete, presetId, showHelpModal, showRawTextModal, vibrateLight]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -274,9 +174,8 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     }
   };
 
-  const runManualScanOnCanvas = useCallback(
+  const runScanOnCanvas = useCallback(
     async (canvas: HTMLCanvasElement) => {
-      manualScanRef.current = true;
       onScanningChange(true);
       setScanNotice(null);
 
@@ -289,20 +188,18 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
         if (result.matchedCards.length === 0) {
           setScanNotice(
-            'Không tìm thấy mã bài Agricola nào. Thử đưa gần hơn hoặc nghiêng tránh chói đèn.',
+            'Chưa đọc được mã bài nào. Bấm icon trang giấy góc trên để kiểm tra ảnh vừa chụp hoặc chụp lại gần hơn.',
           );
           return;
         }
 
-        completedRef.current = true;
         vibrateLight(40);
         onScanComplete(snapshot);
       } catch (err) {
         setScanNotice(
-          err instanceof Error ? `Lỗi quét: ${err.message}` : 'Quá trình quét xảy ra lỗi.',
+          err instanceof Error ? `Lỗi xử lý ảnh: ${err.message}` : 'Quá trình đọc ảnh xảy ra lỗi.',
         );
       } finally {
-        manualScanRef.current = false;
         onScanningChange(false);
       }
     },
@@ -318,9 +215,14 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       return;
     }
 
+    // Hiệu ứng nháy màn trập nhẹ để người dùng biết đã chụp xong và có thể hạ tay ngay
+    vibrateLight(20);
+    setShutterFlash(true);
+    window.setTimeout(() => setShutterFlash(false), 140);
+
     const canvas = prepareCanvasFromImageSource(video, 1600);
-    await runManualScanOnCanvas(canvas);
-  }, [cameraState, isScanning, runManualScanOnCanvas]);
+    await runScanOnCanvas(canvas);
+  }, [cameraState, isScanning, runScanOnCanvas, vibrateLight]);
 
   useImperativeHandle(
     ref,
@@ -341,7 +243,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       const bitmap = await createImageBitmap(file);
       const canvas = prepareCanvasFromImageSource(bitmap, 1800);
       bitmap.close();
-      await runManualScanOnCanvas(canvas);
+      await runScanOnCanvas(canvas);
     } catch (err) {
       setScanNotice(err instanceof Error ? err.message : 'Không đọc được file ảnh');
     }
@@ -360,8 +262,8 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             type="button"
             className={`icon-circle-btn ${lastSnapshot ? 'icon-circle-btn--has-data' : ''}`}
             onClick={() => setShowRawTextModal(true)}
-            title="Xem vùng và chữ OCR vừa quét được"
-            aria-label="Xem chữ vừa quét"
+            title="Xem ảnh vừa chụp và vùng OCR đã đọc"
+            aria-label="Xem vùng đã quét"
           >
             <FileText size={19} />
           </button>
@@ -370,7 +272,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             type="button"
             className="icon-circle-btn"
             onClick={() => fileInputRef.current?.click()}
-            title="Chọn ảnh chụp bài từ máy"
+            title="Chọn ảnh chụp bài từ thư viện"
             aria-label="Chọn ảnh từ máy"
           >
             <ImagePlus size={19} />
@@ -408,7 +310,14 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       />
 
       <main className="screen-body screen-body--camera">
-        <div className="camera-stage">
+        <div
+          className="camera-stage"
+          onClick={() => {
+            if (cameraState === 'ready' && !isScanning) {
+              void captureFromCamera();
+            }
+          }}
+        >
           <video
             ref={videoRef}
             className="camera-video"
@@ -418,11 +327,12 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             style={{ opacity: cameraState === 'ready' ? 1 : 0 }}
           />
           <div className="camera-scrim" />
+          {shutterFlash && <div className="shutter-flash" aria-hidden="true" />}
 
           {cameraState === 'unavailable' && (
-            <div className="camera-fallback">
+            <div className="camera-fallback" onClick={(e) => e.stopPropagation()}>
               <Camera size={38} color="var(--color-scan-mint)" />
-              <p className="camera-fallback-title">Chế độ quét từ ảnh chụp</p>
+              <p className="camera-fallback-title">Chế độ chụp từ thư viện ảnh</p>
               <p className="camera-fallback-desc">{cameraError}</p>
               <button
                 type="button"
@@ -431,7 +341,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
                 disabled={isScanning}
               >
                 <ImagePlus size={18} />
-                <span>Chọn ảnh lá bài để quét</span>
+                <span>Chọn ảnh lá bài để đọc</span>
               </button>
             </div>
           )}
@@ -441,24 +351,17 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             <span className="vf-corner vf-corner--tr" />
             <span className="vf-corner vf-corner--bl" />
             <span className="vf-corner vf-corner--br" />
-            <div
-              className={`scan-laser ${
-                isScanning || (cameraState === 'ready' && engineReady) ? 'scan-laser--busy' : ''
-              }`}
-            />
           </div>
 
-          <div className="scanner-hud">
+          <div className="scanner-hud" onClick={(e) => e.stopPropagation()}>
             <div className="scanner-status-row">
               <span className={`status-dot ${!engineReady ? 'status-dot--loading' : ''}`} />
               <span>
                 {isScanning
                   ? 'Đang đọc mã thẻ...'
                   : !engineReady
-                    ? 'Đang chuẩn bị bộ quét'
-                    : lockingCodes.length > 0
-                      ? `Đã nhận ${lockingCodes.length} thẻ...`
-                      : 'Đang quét thẻ'}
+                    ? 'Đang chuẩn bị bộ đọc'
+                    : 'Sẵn sàng chụp'}
               </span>
             </div>
 
@@ -472,9 +375,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             ) : (
               <p className="scanner-hint">
                 {scanNotice ??
-                  (lockingCodes.length > 0
-                    ? `Đang khóa mã: ${lockingCodes.join(', ')}`
-                    : 'Đưa một thẻ vào khung hoặc xòe bài để lộ mã của từng thẻ.')}
+                  'Căn 1 lá hoặc xếp 7 lá vào khung rồi bấm nút CHỤP (hoặc chạm màn hình).'}
               </p>
             )}
           </div>
@@ -492,7 +393,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         <div className="modal-backdrop" onClick={() => setShowHelpModal(false)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 className="modal-title">Mẹo quét 7 lá &amp; Cài đặt OCR Offline</h3>
+              <h3 className="modal-title">Mẹo chụp 7 lá &amp; Cài đặt OCR Offline</h3>
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
@@ -504,13 +405,11 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             </div>
 
             <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-body)' }}>
-              <strong>Mẹo đạt 7/7 lá trong 1 lần quét:</strong>
+              <strong>Mẹo chụp đạt 7/7 lá ngay phát đầu:</strong>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                <li>Giơ camera thẳng vào 1 lá hoặc cột 7 lá xếp dọc — app tự nhận và mở ngay.</li>
+                <li>Xếp 7 lá dọc thành 1 cột (lộ rõ dòng tên tiếng Anh &amp; mã góc phải).</li>
+                <li>Giữ yên 1 nhịp cho camera lấy nét rồi bấm nút CHỤP ở giữa.</li>
                 <li>Nghiêng nhẹ bài tránh bóng đèn trần phản chiếu trên bọc sleeve.</li>
-                <li>
-                  Nếu mã bị tối, hệ thống tự động đọc <strong>Tên tiếng Anh</strong> để suy ngược mã.
-                </li>
                 <li>Chạy 100% cục bộ trên trình duyệt — không gửi ảnh lên máy chủ AI.</li>
               </ul>
             </div>

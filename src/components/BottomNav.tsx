@@ -1,4 +1,4 @@
-import { Grip, Layers, Loader2, ScanLine } from 'lucide-react';
+import { Camera, Grip, Layers, Loader2 } from 'lucide-react';
 
 export type ActiveTab = 'deck' | 'scan' | 'manual';
 
@@ -37,16 +37,16 @@ export function BottomNav({
           className={`nav-scan-fab ${isScanning ? 'nav-scan-fab--busy' : ''}`}
           onClick={onPressScanFab}
           disabled={isScanning}
-          aria-label="Quét lá bài"
-          title={activeTab === 'scan' ? 'Chụp & quét ngay' : 'Mở máy quét'}
+          aria-label="Chụp lá bài"
+          title={activeTab === 'scan' ? 'Chụp & đọc mã ngay' : 'Mở máy ảnh'}
         >
           {isScanning ? (
             <Loader2 size={28} className="spin" />
           ) : (
-            <ScanLine size={28} strokeWidth={2.2} />
+            <Camera size={27} strokeWidth={2.2} />
           )}
         </button>
-        <span className="nav-scan-label">SCAN</span>
+        <span className="nav-scan-label">CHỤP</span>
       </div>
 
       <button
