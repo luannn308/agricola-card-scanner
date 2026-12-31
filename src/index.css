@@ -311,7 +311,7 @@ button:disabled {
 /* Viewfinder Frame — vùng sáng chọn ảnh thật, tối mờ phần ngoài khung */
 .viewfinder-wrap {
   position: absolute;
-  inset: 86px 20px 192px;
+  inset: 82px 20px 156px;
   border-radius: 18px;
   border: 1px solid rgba(124, 226, 182, 0.32);
   box-shadow: 0 0 0 9999px rgba(6, 12, 10, 0.62);

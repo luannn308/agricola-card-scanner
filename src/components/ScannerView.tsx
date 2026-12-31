@@ -388,10 +388,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
                 <p className="scanner-hint">{loadMessage}</p>
               </>
             ) : (
-              <p className="scanner-hint">
-                {scanNotice ??
-                  'Căn 1 lá hoặc xếp 7 lá vào khung rồi bấm nút CHỤP (hoặc chạm màn hình).'}
-              </p>
+              scanNotice && <p className="scanner-hint">{scanNotice}</p>
             )}
           </div>
         </div>
