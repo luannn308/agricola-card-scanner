@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Camera, HelpCircle, ImagePlus, Wheat, X, Zap, ZapOff } from 'lucide-react';
+import { Camera, FileText, HelpCircle, ImagePlus, Wheat, X, Zap, ZapOff } from 'lucide-react';
 import type { MatchedCardItem } from '../ocr/cardMatcher';
 import { OCR_MODEL_PRESETS, type OcrModelPresetId } from '../ocr/modelCache';
 import {
@@ -8,6 +8,7 @@ import {
   type OcrInitResult,
   type ScanPipelineResult,
 } from '../ocr/ocrClient';
+import { ScannedTextModal } from './ScannedTextModal';
 
 export interface ScannerViewHandle {
   triggerCapture: () => void;
@@ -50,6 +51,8 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
   });
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [lockingCodes, setLockingCodes] = useState<string[]>([]);
+  const [lastRawScan, setLastRawScan] = useState<ScanPipelineResult | null>(null);
+  const [showRawTextModal, setShowRawTextModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   const engineReady = engineMeta?.presetId === presetId;
@@ -169,7 +172,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
   // Tự động quét liên tục ngay khi mở camera — không cần bấm nút chụp
   useEffect(() => {
-    if (cameraState !== 'ready' || !engineReady || showHelpModal) return;
+    if (cameraState !== 'ready' || !engineReady || showHelpModal || showRawTextModal) return;
 
     let cancelled = false;
     completedRef.current = false;
@@ -205,6 +208,8 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
           const result = await ocrClient.scanCanvas(canvas, presetId);
 
           if (cancelled || completedRef.current || manualScanRef.current) break;
+
+          setLastRawScan(result);
 
           if (result.matchedCards.length > 0) {
             emptyStreak = 0;
@@ -250,7 +255,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
       cancelled = true;
       setLockingCodes([]);
     };
-  }, [cameraState, engineReady, onScanComplete, presetId, showHelpModal, vibrateLight]);
+  }, [cameraState, engineReady, onScanComplete, presetId, showHelpModal, showRawTextModal, vibrateLight]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -276,6 +281,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         const result = await ocrClient.scanCanvas(canvas, presetId, (percent, message) => {
           setLoadProgress({ presetId, percent, message });
         });
+        setLastRawScan(result);
 
         if (result.matchedCards.length === 0) {
           setScanNotice(
@@ -346,6 +352,16 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         </div>
 
         <div className="header-actions">
+          <button
+            type="button"
+            className={`icon-circle-btn ${lastRawScan ? 'icon-circle-btn--has-data' : ''}`}
+            onClick={() => setShowRawTextModal(true)}
+            title="Xem các chữ OCR vừa quét được"
+            aria-label="Xem chữ vừa quét"
+          >
+            <FileText size={19} />
+          </button>
+
           <button
             type="button"
             className="icon-circle-btn"
@@ -460,6 +476,13 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
           </div>
         </div>
       </main>
+
+      {showRawTextModal && (
+        <ScannedTextModal
+          scanResult={lastRawScan}
+          onClose={() => setShowRawTextModal(false)}
+        />
+      )}
 
       {showHelpModal && (
         <div className="modal-backdrop" onClick={() => setShowHelpModal(false)}>

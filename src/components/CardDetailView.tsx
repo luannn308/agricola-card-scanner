@@ -1,14 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Home,
   Plus,
   UserRound,
   Wheat,
 } from 'lucide-react';
 import type { AgricolaCard } from '../data/agricolaCards';
+import type { ScanPipelineResult } from '../ocr/ocrClient';
+import { ScannedTextModal } from './ScannedTextModal';
 
 export interface DisplayCardEntry {
   card: AgricolaCard;
@@ -19,6 +22,7 @@ interface CardDetailViewProps {
   entries: DisplayCardEntry[];
   currentIndex: number;
   deckCodes: Set<string>;
+  lastScanResult?: ScanPipelineResult | null;
   onChangeIndex: (nextIndex: number) => void;
   onToggleDeck: (card: AgricolaCard) => void;
   onBackToScan: () => void;
@@ -28,10 +32,12 @@ export function CardDetailView({
   entries,
   currentIndex,
   deckCodes,
+  lastScanResult,
   onChangeIndex,
   onToggleDeck,
   onBackToScan,
 }: CardDetailViewProps) {
+  const [showRawTextModal, setShowRawTextModal] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, entries.length - 1));
@@ -82,10 +88,23 @@ export function CardDetailView({
           <span>Agricola</span>
         </button>
 
-        <div className="counter-pill" aria-live="polite">
-          <span>
-            {safeIndex + 1} / {entries.length}
-          </span>
+        <div className="header-actions">
+          {lastScanResult && (
+            <button
+              type="button"
+              className="icon-circle-btn"
+              onClick={() => setShowRawTextModal(true)}
+              title="Xem các chữ OCR vừa quét được"
+              aria-label="Xem chữ vừa quét"
+            >
+              <FileText size={18} />
+            </button>
+          )}
+          <div className="counter-pill" aria-live="polite">
+            <span>
+              {safeIndex + 1} / {entries.length}
+            </span>
+          </div>
         </div>
       </header>
 
@@ -187,6 +206,12 @@ export function CardDetailView({
           </div>
         </div>
       </main>
+      {showRawTextModal && lastScanResult && (
+        <ScannedTextModal
+          scanResult={lastScanResult}
+          onClose={() => setShowRawTextModal(false)}
+        />
+      )}
     </>
   );
 }

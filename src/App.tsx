@@ -46,6 +46,7 @@ export function App() {
   const [deckCards, setDeckCards] = useState<AgricolaCard[]>(loadSavedDeck);
   const [detailEntries, setDetailEntries] = useState<DisplayCardEntry[] | null>(null);
   const [detailIndex, setDetailIndex] = useState(0);
+  const [lastScanResult, setLastScanResult] = useState<ScanPipelineResult | null>(null);
 
   useEffect(() => {
     try {
@@ -87,6 +88,7 @@ export function App() {
       card: m.card,
       isPlaceholder: m.isPlaceholder,
     }));
+    setLastScanResult(result);
     setDetailEntries(entries);
     setDetailIndex(0);
   }, []);
@@ -115,6 +117,7 @@ export function App() {
             entries={detailEntries}
             currentIndex={detailIndex}
             deckCodes={deckCodeSet}
+            lastScanResult={lastScanResult}
             onChangeIndex={setDetailIndex}
             onToggleDeck={handleToggleDeck}
             onBackToScan={() => {
@@ -135,6 +138,7 @@ export function App() {
           <DeckView
             deckCards={deckCards}
             onInspectCard={(cards, startIndex) => {
+              setLastScanResult(null);
               setDetailEntries(cards.map((card) => ({ card })));
               setDetailIndex(startIndex);
             }}
@@ -145,6 +149,7 @@ export function App() {
         ) : (
           <ManualCodeView
             onSelectCard={(card, isPlaceholder) => {
+              setLastScanResult(null);
               setDetailEntries([{ card, isPlaceholder }]);
               setDetailIndex(0);
             }}
