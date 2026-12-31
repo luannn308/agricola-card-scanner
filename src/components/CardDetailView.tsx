@@ -10,8 +10,7 @@ import {
   Wheat,
 } from 'lucide-react';
 import type { AgricolaCard } from '../data/agricolaCards';
-import type { ScanPipelineResult } from '../ocr/ocrClient';
-import { ScannedTextModal } from './ScannedTextModal';
+import { ScannedTextModal, type ScanSnapshot } from './ScannedTextModal';
 
 export interface DisplayCardEntry {
   card: AgricolaCard;
@@ -22,7 +21,7 @@ interface CardDetailViewProps {
   entries: DisplayCardEntry[];
   currentIndex: number;
   deckCodes: Set<string>;
-  lastScanResult?: ScanPipelineResult | null;
+  lastScanSnapshot?: ScanSnapshot | null;
   onChangeIndex: (nextIndex: number) => void;
   onToggleDeck: (card: AgricolaCard) => void;
   onBackToScan: () => void;
@@ -32,7 +31,7 @@ export function CardDetailView({
   entries,
   currentIndex,
   deckCodes,
-  lastScanResult,
+  lastScanSnapshot,
   onChangeIndex,
   onToggleDeck,
   onBackToScan,
@@ -89,12 +88,12 @@ export function CardDetailView({
         </button>
 
         <div className="header-actions">
-          {lastScanResult && (
+          {lastScanSnapshot && (
             <button
               type="button"
               className="icon-circle-btn"
               onClick={() => setShowRawTextModal(true)}
-              title="Xem các chữ OCR vừa quét được"
+              title="Xem vùng và chữ OCR vừa quét được"
               aria-label="Xem chữ vừa quét"
             >
               <FileText size={18} />
@@ -206,9 +205,9 @@ export function CardDetailView({
           </div>
         </div>
       </main>
-      {showRawTextModal && lastScanResult && (
+      {showRawTextModal && lastScanSnapshot && (
         <ScannedTextModal
-          scanResult={lastScanResult}
+          snapshot={lastScanSnapshot}
           onClose={() => setShowRawTextModal(false)}
         />
       )}

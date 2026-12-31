@@ -6,9 +6,8 @@ import {
   ocrClient,
   prepareCanvasFromImageSource,
   type OcrInitResult,
-  type ScanPipelineResult,
 } from '../ocr/ocrClient';
-import { ScannedTextModal } from './ScannedTextModal';
+import { ScannedTextModal, type ScanSnapshot } from './ScannedTextModal';
 
 export interface ScannerViewHandle {
   triggerCapture: () => void;
@@ -19,7 +18,7 @@ interface ScannerViewProps {
   isScanning: boolean;
   onChangePreset: (preset: OcrModelPresetId) => void;
   onScanningChange: (busy: boolean) => void;
-  onScanComplete: (result: ScanPipelineResult) => void;
+  onScanComplete: (snapshot: ScanSnapshot) => void;
 }
 
 const INSTANT_OPEN_CARD_COUNT = 7;
@@ -51,7 +50,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
   });
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [lockingCodes, setLockingCodes] = useState<string[]>([]);
-  const [lastRawScan, setLastRawScan] = useState<ScanPipelineResult | null>(null);
+  const [lastSnapshot, setLastSnapshot] = useState<ScanSnapshot | null>(null);
   const [showRawTextModal, setShowRawTextModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
 
@@ -178,17 +177,20 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     completedRef.current = false;
 
     const accumulated = new Map<string, MatchedCardItem>();
-    let lastValidResult: ScanPipelineResult | null = null;
+    let lastValidSnapshot: ScanSnapshot | null = null;
     let emptyStreak = 0;
 
     const finishWithAccumulated = () => {
-      if (cancelled || completedRef.current || accumulated.size === 0 || !lastValidResult) return;
+      if (cancelled || completedRef.current || accumulated.size === 0 || !lastValidSnapshot) return;
       completedRef.current = true;
       vibrateLight(40);
       const mergedCards = Array.from(accumulated.values());
       onScanComplete({
-        ...lastValidResult,
-        matchedCards: mergedCards,
+        canvas: lastValidSnapshot.canvas,
+        result: {
+          ...lastValidSnapshot.result,
+          matchedCards: mergedCards,
+        },
       });
     };
 
@@ -209,11 +211,12 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
           if (cancelled || completedRef.current || manualScanRef.current) break;
 
-          setLastRawScan(result);
+          const currentSnapshot: ScanSnapshot = { result, canvas };
+          setLastSnapshot(currentSnapshot);
 
           if (result.matchedCards.length > 0) {
             emptyStreak = 0;
-            lastValidResult = result;
+            lastValidSnapshot = currentSnapshot;
 
             let addedNew = false;
             for (const card of result.matchedCards) {
@@ -237,7 +240,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             emptyStreak += 1;
             if (emptyStreak >= 2 && accumulated.size > 0) {
               accumulated.clear();
-              lastValidResult = null;
+              lastValidSnapshot = null;
               setLockingCodes([]);
             }
           }
@@ -281,7 +284,8 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         const result = await ocrClient.scanCanvas(canvas, presetId, (percent, message) => {
           setLoadProgress({ presetId, percent, message });
         });
-        setLastRawScan(result);
+        const snapshot: ScanSnapshot = { result, canvas };
+        setLastSnapshot(snapshot);
 
         if (result.matchedCards.length === 0) {
           setScanNotice(
@@ -292,7 +296,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
         completedRef.current = true;
         vibrateLight(40);
-        onScanComplete(result);
+        onScanComplete(snapshot);
       } catch (err) {
         setScanNotice(
           err instanceof Error ? `Lỗi quét: ${err.message}` : 'Quá trình quét xảy ra lỗi.',
@@ -354,9 +358,9 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         <div className="header-actions">
           <button
             type="button"
-            className={`icon-circle-btn ${lastRawScan ? 'icon-circle-btn--has-data' : ''}`}
+            className={`icon-circle-btn ${lastSnapshot ? 'icon-circle-btn--has-data' : ''}`}
             onClick={() => setShowRawTextModal(true)}
-            title="Xem các chữ OCR vừa quét được"
+            title="Xem vùng và chữ OCR vừa quét được"
             aria-label="Xem chữ vừa quét"
           >
             <FileText size={19} />
@@ -479,7 +483,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
       {showRawTextModal && (
         <ScannedTextModal
-          scanResult={lastRawScan}
+          snapshot={lastSnapshot}
           onClose={() => setShowRawTextModal(false)}
         />
       )}

@@ -3,11 +3,11 @@ import { BottomNav, type ActiveTab } from './components/BottomNav';
 import { CardDetailView, type DisplayCardEntry } from './components/CardDetailView';
 import { DeckView } from './components/DeckView';
 import { ManualCodeView } from './components/ManualCodeView';
+import type { ScanSnapshot } from './components/ScannedTextModal';
 import { ScannerView, type ScannerViewHandle } from './components/ScannerView';
 import { CARD_BY_CODE, type AgricolaCard } from './data/agricolaCards';
 import { createPlaceholderCard } from './ocr/cardMatcher';
 import { DEFAULT_OCR_PRESET, type OcrModelPresetId } from './ocr/modelCache';
-import type { ScanPipelineResult } from './ocr/ocrClient';
 
 const STORAGE_DECK_KEY = 'agricola_scanner_deck_v1';
 const STORAGE_PRESET_KEY = 'agricola_scanner_preset_v1';
@@ -46,7 +46,7 @@ export function App() {
   const [deckCards, setDeckCards] = useState<AgricolaCard[]>(loadSavedDeck);
   const [detailEntries, setDetailEntries] = useState<DisplayCardEntry[] | null>(null);
   const [detailIndex, setDetailIndex] = useState(0);
-  const [lastScanResult, setLastScanResult] = useState<ScanPipelineResult | null>(null);
+  const [lastScanSnapshot, setLastScanSnapshot] = useState<ScanSnapshot | null>(null);
 
   useEffect(() => {
     try {
@@ -83,12 +83,12 @@ export function App() {
     setDeckCards((prev) => prev.filter((item) => item.code !== code));
   }, []);
 
-  const handleScanComplete = useCallback((result: ScanPipelineResult) => {
-    const entries: DisplayCardEntry[] = result.matchedCards.map((m) => ({
+  const handleScanComplete = useCallback((snapshot: ScanSnapshot) => {
+    const entries: DisplayCardEntry[] = snapshot.result.matchedCards.map((m) => ({
       card: m.card,
       isPlaceholder: m.isPlaceholder,
     }));
-    setLastScanResult(result);
+    setLastScanSnapshot(snapshot);
     setDetailEntries(entries);
     setDetailIndex(0);
   }, []);
@@ -117,7 +117,7 @@ export function App() {
             entries={detailEntries}
             currentIndex={detailIndex}
             deckCodes={deckCodeSet}
-            lastScanResult={lastScanResult}
+            lastScanSnapshot={lastScanSnapshot}
             onChangeIndex={setDetailIndex}
             onToggleDeck={handleToggleDeck}
             onBackToScan={() => {
@@ -138,7 +138,7 @@ export function App() {
           <DeckView
             deckCards={deckCards}
             onInspectCard={(cards, startIndex) => {
-              setLastScanResult(null);
+              setLastScanSnapshot(null);
               setDetailEntries(cards.map((card) => ({ card })));
               setDetailIndex(startIndex);
             }}
@@ -149,7 +149,7 @@ export function App() {
         ) : (
           <ManualCodeView
             onSelectCard={(card, isPlaceholder) => {
-              setLastScanResult(null);
+              setLastScanSnapshot(null);
               setDetailEntries([{ card, isPlaceholder }]);
               setDetailIndex(0);
             }}
