@@ -27,7 +27,7 @@ interface ScannerViewProps {
   isScanning: boolean;
   onChangePreset: (preset: OcrModelPresetId) => void;
   onScanningChange: (busy: boolean) => void;
-  onScanComplete: (result: ScanPipelineResult, imageDataUrl: string) => void;
+  onScanComplete: (result: ScanPipelineResult) => void;
 }
 
 export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(function ScannerView(
@@ -65,10 +65,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
 
   const [liveMode, setLiveMode] = useState(false);
   const [liveTray, setLiveTray] = useState<Map<string, MatchedCardItem>>(new Map());
-  const [lastLiveSnapshot, setLastLiveSnapshot] = useState<{
-    result: ScanPipelineResult;
-    imageDataUrl: string;
-  } | null>(null);
+  const [lastLiveResult, setLastLiveResult] = useState<ScanPipelineResult | null>(null);
 
   const [showHelpModal, setShowHelpModal] = useState(false);
 
@@ -195,11 +192,9 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
           setLoadProgress({ presetId, percent, message });
         });
 
-        const previewUrl = canvas.toDataURL('image/jpeg', 0.86);
-
         if (result.matchedCards.length === 0) {
           setScanNotice(
-            `Không thấy mã Agricola nào (${result.ocrMs}ms · đọc được ${result.ocrItems.length} vùng chữ). Thử đưa gần hơn hoặc giảm chói đèn.`,
+            'Không tìm thấy mã bài Agricola nào. Thử đưa gần hơn hoặc nghiêng tránh chói đèn.',
           );
           return;
         }
@@ -210,7 +205,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         ) {
           navigator.vibrate(40);
         }
-        onScanComplete(result, previewUrl);
+        onScanComplete(result);
       } catch (err) {
         setScanNotice(
           err instanceof Error ? `Lỗi quét: ${err.message}` : 'Quá trình quét xảy ra lỗi.',
@@ -258,8 +253,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
         const canvas = prepareCanvasFromImageSource(video, 1120);
         const result = await ocrClient.scanCanvas(canvas, presetId);
         if (result.matchedCards.length > 0) {
-          const previewUrl = canvas.toDataURL('image/jpeg', 0.8);
-          setLastLiveSnapshot({ result, imageDataUrl: previewUrl });
+          setLastLiveResult(result);
           setLiveTray((prev) => {
             const next = new Map(prev);
             let addedNew = false;
@@ -301,15 +295,15 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
   };
 
   const openLiveTrayResults = () => {
-    if (liveTray.size === 0 || !lastLiveSnapshot) return;
+    if (liveTray.size === 0 || !lastLiveResult) return;
     const mergedCards = Array.from(liveTray.values());
     const mergedResult: ScanPipelineResult = {
-      ...lastLiveSnapshot.result,
+      ...lastLiveResult,
       matchedCards: mergedCards,
     };
     setLiveMode(false);
     setLiveTray(new Map());
-    onScanComplete(mergedResult, lastLiveSnapshot.imageDataUrl);
+    onScanComplete(mergedResult);
   };
 
   return (

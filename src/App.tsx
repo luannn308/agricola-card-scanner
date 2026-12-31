@@ -46,10 +46,6 @@ export function App() {
   const [deckCards, setDeckCards] = useState<AgricolaCard[]>(loadSavedDeck);
   const [detailEntries, setDetailEntries] = useState<DisplayCardEntry[] | null>(null);
   const [detailIndex, setDetailIndex] = useState(0);
-  const [lastScanMeta, setLastScanMeta] = useState<{
-    result: ScanPipelineResult;
-    imageDataUrl: string;
-  } | null>(null);
 
   useEffect(() => {
     try {
@@ -86,20 +82,14 @@ export function App() {
     setDeckCards((prev) => prev.filter((item) => item.code !== code));
   }, []);
 
-  const handleScanComplete = useCallback(
-    (result: ScanPipelineResult, imageDataUrl: string) => {
-      const entries: DisplayCardEntry[] = result.matchedCards.map((m) => ({
-        card: m.card,
-        isPlaceholder: m.isPlaceholder,
-        matchedBy: m.matchedBy,
-        confidence: m.confidence,
-      }));
-      setLastScanMeta({ result, imageDataUrl });
-      setDetailEntries(entries);
-      setDetailIndex(0);
-    },
-    [],
-  );
+  const handleScanComplete = useCallback((result: ScanPipelineResult) => {
+    const entries: DisplayCardEntry[] = result.matchedCards.map((m) => ({
+      card: m.card,
+      isPlaceholder: m.isPlaceholder,
+    }));
+    setDetailEntries(entries);
+    setDetailIndex(0);
+  }, []);
 
   const handleSelectTab = (tab: ActiveTab) => {
     setActiveTab(tab);
@@ -125,7 +115,6 @@ export function App() {
             entries={detailEntries}
             currentIndex={detailIndex}
             deckCodes={deckCodeSet}
-            lastScanMeta={lastScanMeta}
             onChangeIndex={setDetailIndex}
             onToggleDeck={handleToggleDeck}
             onBackToScan={() => {
@@ -146,7 +135,6 @@ export function App() {
           <DeckView
             deckCards={deckCards}
             onInspectCard={(cards, startIndex) => {
-              setLastScanMeta(null);
               setDetailEntries(cards.map((card) => ({ card })));
               setDetailIndex(startIndex);
             }}
@@ -157,7 +145,6 @@ export function App() {
         ) : (
           <ManualCodeView
             onSelectCard={(card, isPlaceholder) => {
-              setLastScanMeta(null);
               setDetailEntries([{ card, isPlaceholder }]);
               setDetailIndex(0);
             }}

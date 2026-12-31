@@ -1,59 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  Eye,
   Home,
   Plus,
   UserRound,
   Wheat,
 } from 'lucide-react';
 import type { AgricolaCard } from '../data/agricolaCards';
-import type { MatchSource } from '../ocr/cardMatcher';
-import type { ScanPipelineResult } from '../ocr/ocrClient';
-import { DebugOverlayModal } from './DebugOverlayModal';
 
 export interface DisplayCardEntry {
   card: AgricolaCard;
   isPlaceholder?: boolean;
-  matchedBy?: MatchSource;
-  confidence?: number;
 }
 
 interface CardDetailViewProps {
   entries: DisplayCardEntry[];
   currentIndex: number;
   deckCodes: Set<string>;
-  lastScanMeta?: {
-    result: ScanPipelineResult;
-    imageDataUrl: string;
-  } | null;
   onChangeIndex: (nextIndex: number) => void;
   onToggleDeck: (card: AgricolaCard) => void;
   onBackToScan: () => void;
-}
-
-function getMatchBadgeText(matchedBy?: MatchSource): string {
-  if (matchedBy === 'both') return 'Khớp Mã + Tên';
-  if (matchedBy === 'code') return 'Khớp Mã bài';
-  if (matchedBy === 'title') return 'Dự phòng từ Tên';
-  return 'Tra thủ công';
 }
 
 export function CardDetailView({
   entries,
   currentIndex,
   deckCodes,
-  lastScanMeta,
   onChangeIndex,
   onToggleDeck,
   onBackToScan,
 }: CardDetailViewProps) {
-  const [showOriginalEn, setShowOriginalEn] = useState(false);
-  const [showDebugModal, setShowDebugModal] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, entries.length - 1));
@@ -136,7 +114,7 @@ export function CardDetailView({
             <h1 className="card-title-en">{card.nameEn}</h1>
             <p className="card-title-vi">{card.nameVi}</p>
 
-            {(card.costVi || card.prerequisiteVi || card.players || card.bonusPoints) && (
+            {(card.costVi || card.prerequisiteVi || card.bonusPoints) && (
               <div className="card-meta-list">
                 {card.costVi && (
                   <div>
@@ -146,11 +124,6 @@ export function CardDetailView({
                 {card.prerequisiteVi && (
                   <div>
                     <strong>Điều Kiện:</strong> {card.prerequisiteVi}.
-                  </div>
-                )}
-                {card.players && (
-                  <div>
-                    <strong>Số người chơi:</strong> {card.players}
                   </div>
                 )}
                 {card.bonusPoints !== undefined && (
@@ -167,28 +140,10 @@ export function CardDetailView({
 
             {current.isPlaceholder && (
               <div className="card-placeholder-banner">
-                Mã <strong>{card.code}</strong> được nhận diện thành công từ camera/ảnh, nhưng chưa
-                có trong 23 lá dữ liệu mẫu POC.
+                Mã <strong>{card.code}</strong> được nhận diện thành công, nhưng chưa có trong bộ
+                23 lá dữ liệu mẫu POC.
               </div>
             )}
-
-            <button
-              type="button"
-              className="card-en-toggle"
-              onClick={() => setShowOriginalEn((prev) => !prev)}
-            >
-              <span>Nguyên bản tiếng Anh</span>
-              {showOriginalEn ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </button>
-
-            {showOriginalEn && <p className="card-effect-en">{card.effectEn}</p>}
-
-            <div className="match-meta-bar">
-              <span className="match-source-chip">{getMatchBadgeText(current.matchedBy)}</span>
-              {current.confidence !== undefined && (
-                <span>Độ tin cậy: {Math.round(current.confidence * 100)}%</span>
-              )}
-            </div>
           </article>
 
           <div className="detail-controls">
@@ -230,48 +185,8 @@ export function CardDetailView({
               <ChevronRight size={22} />
             </button>
           </div>
-
-          {entries.length > 1 && (
-            <div className="batch-chips-row" aria-label="Danh sách mã vừa quét">
-              {entries.map((item, idx) => (
-                <button
-                  key={item.card.code}
-                  type="button"
-                  className={`batch-chip ${idx === safeIndex ? 'batch-chip--active' : ''}`}
-                  onClick={() => onChangeIndex(idx)}
-                >
-                  {idx + 1}. {item.card.code}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {lastScanMeta && (
-            <div className="benchmark-strip">
-              <span>
-                Offline OCR: <strong>{lastScanMeta.result.ocrMs}ms</strong> ·{' '}
-                <strong>{lastScanMeta.result.matchedCards.length} lá</strong>
-              </span>
-              <button
-                type="button"
-                className="benchmark-link"
-                onClick={() => setShowDebugModal(true)}
-              >
-                <Eye size={14} />
-                <span>Xem vùng OCR</span>
-              </button>
-            </div>
-          )}
         </div>
       </main>
-
-      {showDebugModal && lastScanMeta && (
-        <DebugOverlayModal
-          imageDataUrl={lastScanMeta.imageDataUrl}
-          scanResult={lastScanMeta.result}
-          onClose={() => setShowDebugModal(false)}
-        />
-      )}
     </>
   );
 }
