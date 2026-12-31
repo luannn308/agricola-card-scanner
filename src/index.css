@@ -268,22 +268,9 @@ button:disabled {
   object-fit: cover;
 }
 
-.camera-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(8, 11, 10, 0.45) 0%,
-    rgba(8, 11, 10, 0.08) 28%,
-    rgba(8, 11, 10, 0.12) 64%,
-    rgba(8, 11, 10, 0.88) 100%
-  );
-  pointer-events: none;
-}
-
 .camera-fallback {
   position: relative;
-  z-index: 5;
+  z-index: 10;
   padding: var(--space-6);
   text-align: center;
   color: var(--color-text-inverse);
@@ -321,10 +308,13 @@ button:disabled {
   box-shadow: 0 8px 24px rgba(124, 226, 182, 0.3);
 }
 
-/* Viewfinder Frame */
+/* Viewfinder Frame — vùng sáng chọn ảnh thật, tối mờ phần ngoài khung */
 .viewfinder-wrap {
   position: absolute;
-  inset: 88px 26px 218px;
+  inset: 86px 20px 192px;
+  border-radius: 18px;
+  border: 1px solid rgba(124, 226, 182, 0.32);
+  box-shadow: 0 0 0 9999px rgba(6, 12, 10, 0.62);
   pointer-events: none;
   z-index: 6;
 }

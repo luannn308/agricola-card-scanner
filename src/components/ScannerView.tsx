@@ -1,7 +1,12 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Camera, FileText, HelpCircle, ImagePlus, Wheat, X, Zap, ZapOff } from 'lucide-react';
 import { OCR_MODEL_PRESETS, type OcrModelPresetId } from '../ocr/modelCache';
-import { ocrClient, prepareCanvasFromImageSource, type OcrInitResult } from '../ocr/ocrClient';
+import {
+  computeCoverCropRegion,
+  ocrClient,
+  prepareCanvasFromImageSource,
+  type OcrInitResult,
+} from '../ocr/ocrClient';
 import { ScannedTextModal, type ScanSnapshot } from './ScannedTextModal';
 
 export interface ScannerViewHandle {
@@ -21,6 +26,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -220,7 +226,17 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
     setShutterFlash(true);
     window.setTimeout(() => setShutterFlash(false), 140);
 
-    const canvas = prepareCanvasFromImageSource(video, 1600);
+    const viewfinder = viewfinderRef.current;
+    const cropRegion = viewfinder
+      ? computeCoverCropRegion(
+          video.getBoundingClientRect(),
+          viewfinder.getBoundingClientRect(),
+          video.videoWidth,
+          video.videoHeight,
+        )
+      : undefined;
+
+    const canvas = prepareCanvasFromImageSource(video, 1600, cropRegion);
     await runScanOnCanvas(canvas);
   }, [cameraState, isScanning, runScanOnCanvas, vibrateLight]);
 
@@ -326,7 +342,6 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             autoPlay
             style={{ opacity: cameraState === 'ready' ? 1 : 0 }}
           />
-          <div className="camera-scrim" />
           {shutterFlash && <div className="shutter-flash" aria-hidden="true" />}
 
           {cameraState === 'unavailable' && (
@@ -346,7 +361,7 @@ export const ScannerView = forwardRef<ScannerViewHandle, ScannerViewProps>(funct
             </div>
           )}
 
-          <div className="viewfinder-wrap" aria-hidden="true">
+          <div ref={viewfinderRef} className="viewfinder-wrap" aria-hidden="true">
             <span className="vf-corner vf-corner--tl" />
             <span className="vf-corner vf-corner--tr" />
             <span className="vf-corner vf-corner--bl" />

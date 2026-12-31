@@ -164,6 +164,58 @@ class OcrEngineClient {
 
 export const ocrClient = new OcrEngineClient();
 
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Quy đổi khung ngắm trên màn hình (viewfinderRect) sang tọa độ pixel thực
+ * của video stream (videoWidth x videoHeight) khi <video> dùng `object-fit: cover`.
+ */
+export function computeCoverCropRegion(
+  videoRect: RectLike,
+  viewfinderRect: RectLike,
+  videoWidth: number,
+  videoHeight: number,
+): CropRect {
+  if (videoRect.width <= 0 || videoRect.height <= 0 || videoWidth <= 0 || videoHeight <= 0) {
+    return { x: 0, y: 0, width: videoWidth, height: videoHeight };
+  }
+
+  const scale = Math.max(videoRect.width / videoWidth, videoRect.height / videoHeight);
+  const renderedWidth = videoWidth * scale;
+  const renderedHeight = videoHeight * scale;
+  const offsetX = (renderedWidth - videoRect.width) / 2;
+  const offsetY = (renderedHeight - videoRect.height) / 2;
+
+  const rawX = (viewfinderRect.left - videoRect.left + offsetX) / scale;
+  const rawY = (viewfinderRect.top - videoRect.top + offsetY) / scale;
+  const rawRight = (viewfinderRect.left + viewfinderRect.width - videoRect.left + offsetX) / scale;
+  const rawBottom = (viewfinderRect.top + viewfinderRect.height - videoRect.top + offsetY) / scale;
+
+  const x = Math.max(0, Math.min(videoWidth, Math.round(rawX)));
+  const y = Math.max(0, Math.min(videoHeight, Math.round(rawY)));
+  const right = Math.max(x + 1, Math.min(videoWidth, Math.round(rawRight)));
+  const bottom = Math.max(y + 1, Math.min(videoHeight, Math.round(rawBottom)));
+
+  return {
+    x,
+    y,
+    width: right - x,
+    height: bottom - y,
+  };
+}
+
 /**
  * Chuẩn hóa kích thước ảnh trước khi đưa vào OCR:
  * Giữ đủ độ nét cho mã bài nhỏ (maxSide ~1600px khi chụp/upload, ~1080px khi quét live)
@@ -172,7 +224,7 @@ export const ocrClient = new OcrEngineClient();
 export function prepareCanvasFromImageSource(
   source: HTMLVideoElement | HTMLImageElement | ImageBitmap,
   maxSide: number,
-  cropRegion?: { x: number; y: number; width: number; height: number },
+  cropRegion?: CropRect,
 ): HTMLCanvasElement {
   const srcWidth =
     source instanceof HTMLVideoElement ? source.videoWidth : source.width;
