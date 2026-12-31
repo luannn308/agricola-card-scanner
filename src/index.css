@@ -311,7 +311,7 @@ button:disabled {
 /* Viewfinder Frame — vùng sáng chọn ảnh thật, tối mờ phần ngoài khung */
 .viewfinder-wrap {
   position: absolute;
-  inset: 82px 20px 156px;
+  inset: 82px 20px calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 80px);
   border-radius: 18px;
   border: 1px solid rgba(124, 226, 182, 0.32);
   box-shadow: 0 0 0 9999px rgba(6, 12, 10, 0.62);
@@ -383,7 +383,7 @@ button:disabled {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 18px);
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 42px);
   z-index: 12;
   padding: 0 var(--space-5);
   display: flex;
